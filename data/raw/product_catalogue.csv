@@ -1,0 +1,12 @@
+
+sku,product_name,category,brand,price,discount_percent,stock_quantity,description
+SKU1001,Wireless Headphones,Electronics,SoundMax,2500,10,120,Bluetooth wireless headphones with noise cancellation
+SKU1002,Smart Watch,Electronics,TechPro,4500,15,80,Smart watch with fitness tracking and heart rate monitoring
+SKU1003,Cotton T Shirt,Clothing,FashionHub,799,20,200,Comfortable cotton casual t shirt
+SKU1004,Running Shoes,Footwear,SportFlex,2999,10,65,Lightweight running shoes for daily workouts
+SKU1005,Leather Wallet,Accessories,UrbanStyle,1299,5,150,Genuine leather wallet with multiple card slots
+SKU1006,Travel Backpack,Bags,TravelPro,1899,15,90,Water resistant backpack with laptop compartment
+SKU1007,Winter Jacket,Clothing,FashionHub,3499,25,45,Winter jacket with insulated lining
+SKU1008,Bluetooth Speaker,Electronics,SoundMax,1999,10,110,Portable Bluetooth speaker with deep bass
+SKU1009,Formal Shoes,Footwear,SportFlex,2799,5,70,Formal leather shoes for office use
+SKU1010,Sunglasses,Accessories,UrbanStyle,999,20,130,UV protected sunglasses for outdoor use

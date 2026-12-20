@@ -1,0 +1,38 @@
+
+# RAG framework
+langchain
+langchain-openai
+langchain-pinecone
+langchain-text-splitters
+langgraph
+
+# LLM and embeddings
+openai
+tiktoken
+sentence-transformers
+google-genai
+
+# Vector database
+pinecone
+
+# Backend
+fastapi
+uvicorn[standard]
+python-multipart
+
+# Frontend
+streamlit
+requests
+
+# Document processing
+pymupdf
+pandas
+python-docx
+
+# Configuration
+python-dotenv
+pydantic-settings
+
+# Testing
+pytest
+httpx
