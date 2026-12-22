@@ -1,29 +1,34 @@
 
 import os
-from urllib import response
+import streamlit as st
 
 from dotenv import load_dotenv
 from pinecone import Pinecone
 from sentence_transformers import SentenceTransformer
 from google import genai
 
-# Load environment variables
+# Load local environment variables.
+# Streamlit Cloud secrets are also supported.
 load_dotenv()
 
-# Connect to Pinecone
 pinecone_key = os.getenv("PINECONE_API_KEY")
 gemini_key = os.getenv("GEMINI_API_KEY")
 
 if not pinecone_key or not gemini_key:
     raise ValueError("Required API keys are missing!")
 
+# Connect to Pinecone
 pc = Pinecone(api_key=pinecone_key)
 index = pc.Index("merchandising-rag")
 
-# Load embedding model
-embedding_model = SentenceTransformer(
-    "sentence-transformers/all-MiniLM-L6-v2"
-)
+# Cache embedding model to avoid repeated loading
+@st.cache_resource
+def load_embedding_model():
+    return SentenceTransformer(
+        "sentence-transformers/all-MiniLM-L6-v2"
+    )
+
+embedding_model = load_embedding_model()
 
 # Connect to Gemini
 client = genai.Client(api_key=gemini_key)
@@ -47,7 +52,6 @@ def retrieve_context(question):
     contexts = []
 
     for match in results.matches:
-
         content = match.metadata.get("content", "")
 
         if content:
@@ -62,19 +66,16 @@ def retrieve_context(question):
 
 def generate_answer(question):
 
-    # Retrieve relevant documents
     contexts = retrieve_context(question)
 
     if not contexts:
         return "I could not find relevant information in the available documents."
 
-    # Prepare retrieved context
     context_text = "\n\n".join(
         f"Source: {item['source']}\n{item['content']}"
         for item in contexts
     )
 
-    # Build prompt
     prompt = f"""
 You are a helpful retail merchandising assistant.
 
@@ -95,23 +96,10 @@ User Question:
 Answer:
 """
 
-    # Generate answer using Gemini
     response = client.interactions.create(
-    model=MODEL_NAME,
-    input=prompt,
-    store=False
-)
+        model=MODEL_NAME,
+        input=prompt,
+        store=False
+    )
 
     return response.output_text
-
-if __name__ == "__main__":
-
-    question = "What is the return period for purchased products?"
-
-    print("\nUser Question:")
-    print(question)
-
-    answer = generate_answer(question)
-
-    print("\nGemini RAG Answer:")
-    print(answer)

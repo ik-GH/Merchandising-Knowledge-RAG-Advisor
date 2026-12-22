@@ -1,6 +1,6 @@
 
+import os
 import streamlit as st
-import requests
 
 # Page configuration
 st.set_page_config(
@@ -9,7 +9,6 @@ st.set_page_config(
     layout="centered"
 )
 
-# Application title
 st.title("🛍️ Merchandising Knowledge RAG Advisor")
 
 st.caption(
@@ -17,8 +16,19 @@ st.caption(
     "returns and inventory policies."
 )
 
-# FastAPI endpoint
-API_URL = "http://127.0.0.1:8000/chat"
+# Load cloud secrets into environment variables.
+# Locally, existing .env values remain available.
+try:
+    if "PINECONE_API_KEY" in st.secrets:
+        os.environ["PINECONE_API_KEY"] = st.secrets["PINECONE_API_KEY"]
+
+    if "GEMINI_API_KEY" in st.secrets:
+        os.environ["GEMINI_API_KEY"] = st.secrets["GEMINI_API_KEY"]
+except Exception:
+    pass
+
+# Import after loading secrets
+from src.agents.graph import run_agentic_workflow
 
 # Initialize chat history
 if "messages" not in st.session_state:
@@ -26,7 +36,6 @@ if "messages" not in st.session_state:
 
 # Display previous messages
 for message in st.session_state.messages:
-
     with st.chat_message(message["role"]):
         st.markdown(message["content"])
 
@@ -34,8 +43,6 @@ for message in st.session_state.messages:
 question = st.chat_input("Ask your retail question...")
 
 if question:
-
-    # Display user question
     st.session_state.messages.append({
         "role": "user",
         "content": question
@@ -44,31 +51,16 @@ if question:
     with st.chat_message("user"):
         st.markdown(question)
 
-    # Call FastAPI
     with st.chat_message("assistant"):
-
         with st.spinner("Searching knowledge base and generating answer..."):
-
             try:
-                response = requests.post(
-                    API_URL,
-                    json={"question": question},
-                    timeout=120
-                )
+                answer = run_agentic_workflow(question)
 
-                response.raise_for_status()
-
-                answer = response.json()["answer"]
-
-            except requests.exceptions.RequestException as e:
-                answer = f"Unable to connect to the RAG API: {e}"
-
-            except (KeyError, ValueError):
-                answer = "The API returned an unexpected response."
+            except Exception as e:
+                answer = f"Unable to generate an answer. Error: {e}"
 
             st.markdown(answer)
 
-    # Save assistant response
     st.session_state.messages.append({
         "role": "assistant",
         "content": answer
@@ -77,9 +69,10 @@ if question:
 # Sidebar
 with st.sidebar:
     st.header("About")
+
     st.write(
-        "This assistant uses document retrieval, "
-        "Pinecone and Gemini to answer retail questions."
+        "This assistant uses LangGraph agents, "
+        "Pinecone vector search and Gemini to answer retail questions."
     )
 
     st.divider()

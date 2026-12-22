@@ -7,10 +7,14 @@ langchain-text-splitters
 langgraph
 
 # LLM and embeddings
-openai
-tiktoken
+
+streamlit
+langgraph
+pinecone
 sentence-transformers
 google-genai
+python-dotenv
+
 
 # Vector database
 pinecone
