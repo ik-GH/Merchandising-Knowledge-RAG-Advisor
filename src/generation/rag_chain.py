@@ -7,76 +7,112 @@ from pinecone import Pinecone
 from sentence_transformers import SentenceTransformer
 from google import genai
 
-# Load local environment variables.
-# Streamlit Cloud secrets are also supported.
+from src.monitoring.app_logger import logger
+
 load_dotenv()
 
-pinecone_key = os.getenv("PINECONE_API_KEY")
-gemini_key = os.getenv("GEMINI_API_KEY")
+MODEL_NAME = "gemini-3.5-flash-lite"
+INDEX_NAME = "merchandising-rag"
+EMBEDDING_MODEL = "sentence-transformers/all-MiniLM-L6-v2"
 
-if not pinecone_key or not gemini_key:
-    raise ValueError("Required API keys are missing!")
 
-# Connect to Pinecone
-pc = Pinecone(api_key=pinecone_key)
-index = pc.Index("merchandising-rag")
+class ConfigurationError(Exception):
+    pass
 
-# Cache embedding model to avoid repeated loading
+
+def get_api_keys():
+    pinecone_key = os.getenv("PINECONE_API_KEY")
+    gemini_key = os.getenv("GEMINI_API_KEY")
+
+    if not pinecone_key or not gemini_key:
+        raise ConfigurationError(
+            "Required API credentials are missing. "
+            "Please check the application configuration."
+        )
+
+    return pinecone_key, gemini_key
+
+
 @st.cache_resource
 def load_embedding_model():
-    return SentenceTransformer(
-        "sentence-transformers/all-MiniLM-L6-v2"
-    )
+    logger.info("Loading embedding model")
 
-embedding_model = load_embedding_model()
-
-# Connect to Gemini
-client = genai.Client(api_key=gemini_key)
-
-MODEL_NAME = "gemini-3.5-flash-lite"
+    return SentenceTransformer(EMBEDDING_MODEL)
 
 
 def retrieve_context(question):
 
-    query_vector = embedding_model.encode(
-        question,
-        normalize_embeddings=True
-    ).tolist()
+    try:
+        pinecone_key, _ = get_api_keys()
 
-    results = index.query(
-        vector=query_vector,
-        top_k=3,
-        include_metadata=True
-    )
+        pc = Pinecone(api_key=pinecone_key)
+        index = pc.Index(INDEX_NAME)
 
-    contexts = []
+        embedding_model = load_embedding_model()
 
-    for match in results.matches:
-        content = match.metadata.get("content", "")
+        query_vector = embedding_model.encode(
+            question,
+            normalize_embeddings=True
+        ).tolist()
 
-        if content:
-            contexts.append({
-                "source": match.metadata.get("source"),
-                "content": content,
-                "score": match.score
-            })
+        results = index.query(
+            vector=query_vector,
+            top_k=3,
+            include_metadata=True
+        )
 
-    return contexts
+        contexts = []
+
+        for match in results.matches:
+            metadata = match.metadata or {}
+            content = metadata.get("content", "")
+
+            if content:
+                contexts.append({
+                    "source": metadata.get("source"),
+                    "content": content,
+                    "score": match.score
+                })
+
+        logger.info(
+            "Pinecone retrieval completed | results=%d",
+            len(contexts)
+        )
+
+        return contexts
+
+    except ConfigurationError:
+        raise
+
+    except Exception:
+        logger.exception("Pinecone retrieval failed")
+
+        raise RuntimeError(
+            "Unable to retrieve information from the knowledge base."
+        ) from None
 
 
 def generate_answer(question):
 
-    contexts = retrieve_context(question)
+    try:
+        _, gemini_key = get_api_keys()
 
-    if not contexts:
-        return "I could not find relevant information in the available documents."
+        contexts = retrieve_context(question)
 
-    context_text = "\n\n".join(
-        f"Source: {item['source']}\n{item['content']}"
-        for item in contexts
-    )
+        if not contexts:
+            logger.warning("No relevant documents retrieved")
 
-    prompt = f"""
+            return (
+                "I could not find relevant information "
+                "in the available documents."
+            )
+
+        context_text = "\n\n".join(
+            f"Source: {item['source']}\n{item['content']}"
+            for item in contexts
+        )
+
+        prompt = f"""
 You are a helpful retail merchandising assistant.
 
 Answer the user's question using only the provided context.
@@ -96,10 +132,32 @@ User Question:
 Answer:
 """
 
-    response = client.interactions.create(
-        model=MODEL_NAME,
-        input=prompt,
-        store=False
-    )
+        client = genai.Client(api_key=gemini_key)
 
-    return response.output_text
+        response = client.interactions.create(
+            model=MODEL_NAME,
+            input=prompt,
+            store=False
+        )
+
+        if not response.output_text:
+            logger.warning("Gemini returned an empty response")
+
+            return "The AI service returned an empty response. Please try again."
+
+        logger.info("Gemini answer generated successfully")
+
+        return response.output_text
+
+    except ConfigurationError:
+        raise
+
+    except RuntimeError:
+        raise
+
+    except Exception:
+        logger.exception("Gemini answer generation failed")
+
+        raise RuntimeError(
+            "Unable to generate an answer using the AI service."
+        ) from None
